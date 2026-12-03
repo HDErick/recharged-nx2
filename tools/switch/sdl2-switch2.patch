@@ -1,0 +1,202 @@
+diff --git a/cmake/sdlchecks.cmake b/cmake/sdlchecks.cmake
+index f1beef3..f46af2a 100644
+--- a/cmake/sdlchecks.cmake
++++ b/cmake/sdlchecks.cmake
+@@ -971,8 +971,8 @@ macro(CheckPTHREAD)
+     elseif(EMSCRIPTEN)
+       set(PTHREAD_CFLAGS "-D_REENTRANT -pthread")
+       set(PTHREAD_LDFLAGS "-pthread")
+-    elseif(QNX)
+-      # pthread support is baked in
++    elseif(QNX OR NINTENDO_SWITCH)
++      # pthread support is supplied by the platform C library and runtime.
+     else()
+       set(PTHREAD_CFLAGS "-D_REENTRANT")
+       set(PTHREAD_LDFLAGS "-lpthread")
+diff --git a/src/audio/switch/SDL_switchaudio.c b/src/audio/switch/SDL_switchaudio.c
+index ae60824..d60ffe5 100644
+--- a/src/audio/switch/SDL_switchaudio.c
++++ b/src/audio/switch/SDL_switchaudio.c
+@@ -33,6 +33,13 @@
+ 
+ #include "SDL_switchaudio.h"
+ 
++static Result
++SWITCHAUDIO_QueueBuffer(AudioOutBuffer *buffer)
++{
++    armDCacheFlush(buffer->buffer, buffer->buffer_size);
++    return audoutAppendAudioOutBuffer(buffer);
++}
++
+ static int
+ SWITCHAUDIO_OpenDevice(_THIS, const char *devname)
+ {
+@@ -56,6 +63,7 @@ SWITCHAUDIO_OpenDevice(_THIS, const char *devname)
+     fmt = audoutGetPcmFormat();
+     switch (fmt) {
+     case PcmFormat_Invalid:
++        audoutExit();
+         SDL_free(this->hidden);
+         this->hidden = NULL;
+         return SDL_SetError("audoutGetPcmFormat returned invalid value (0x%x)", (int)fmt);
+@@ -73,6 +81,8 @@ SWITCHAUDIO_OpenDevice(_THIS, const char *devname)
+         break;
+     case PcmFormat_Int24:
+     case PcmFormat_Adpcm:
++    default:
++        audoutExit();
+         SDL_free(this->hidden);
+         this->hidden = NULL;
+         return SDL_SetError("audoutGetPcmFormat returned unsupported sample format (0x%x)", (int)fmt);
+@@ -89,6 +99,7 @@ SWITCHAUDIO_OpenDevice(_THIS, const char *devname)
+ 
+     this->hidden->rawbuf = memalign(0x1000, mixlen);
+     if (this->hidden->rawbuf == NULL) {
++        audoutExit();
+         SDL_free(this->hidden);
+         this->hidden = NULL;
+         return SDL_SetError("Couldn't allocate mixing buffer");
+@@ -104,42 +115,107 @@ SWITCHAUDIO_OpenDevice(_THIS, const char *devname)
+         this->hidden->buffer[i].data_offset = 0;
+     }
+ 
+-    this->hidden->cur_buffer = this->hidden->next_buffer;
+-    this->hidden->next_buffer = (this->hidden->next_buffer + 1) % NUM_BUFFERS;
+-
+-    res = audoutAppendAudioOutBuffer(&this->hidden->buffer[this->hidden->cur_buffer]);
++    res = audoutStartAudioOut();
+     if (R_FAILED(res)) {
++        audoutExit();
+         free(this->hidden->rawbuf);
+         this->hidden->rawbuf = NULL;
+         SDL_free(this->hidden);
+         this->hidden = NULL;
+-        return SDL_SetError("audoutAppendAudioOutBuffer failed (0x%x)", res);
++        return SDL_SetError("audoutStartAudioOut failed (0x%x)", res);
+     }
+ 
+-    res = audoutStartAudioOut();
++    // Prime with a silent buffer. SDL fills the other one until audout releases this one.
++    res = SWITCHAUDIO_QueueBuffer(&this->hidden->buffer[0]);
+     if (R_FAILED(res)) {
++        audoutStopAudioOut();
++        audoutExit();
+         free(this->hidden->rawbuf);
+         this->hidden->rawbuf = NULL;
+         SDL_free(this->hidden);
+         this->hidden = NULL;
+-        return SDL_SetError("audoutStartAudioOut failed (0x%x)", res);
++        return SDL_SetError("audoutAppendAudioOutBuffer failed (0x%x)", res);
++    }
++    this->hidden->next_buffer = 1;
++
++    float volume = -1.0f;
++    const Result volume_result = audoutGetAudioOutVolume(&volume);
++    fprintf(stderr, "Switch 2 audio: audout opened, %d Hz, %d channels, format %d, %d frames, session volume %.3f (0x%x)\n",
++            this->spec.freq, (int)this->spec.channels, (int)fmt, (int)this->spec.samples, (double)volume, volume_result);
++    if (R_SUCCEEDED(auddevInitialize())) {
++        AudioDeviceName device = {0};
++        if (R_SUCCEEDED(auddevGetActiveAudioDeviceName(&device))) {
++            float output_volume = -1.0f;
++            const Result output_result = auddevGetAudioDeviceOutputVolume(&device, &output_volume);
++            fprintf(stderr, "Switch 2 audio: output route %.*s, volume %.3f (0x%x)\n",
++                    (int)sizeof(device.name), device.name, (double)output_volume, output_result);
++        }
++        auddevExit();
+     }
+-
+     return 0;
+ }
+ 
+ static void
+ SWITCHAUDIO_PlayDevice(_THIS)
+ {
+-    this->hidden->cur_buffer = this->hidden->next_buffer;
+-    audoutAppendAudioOutBuffer(&this->hidden->buffer[this->hidden->cur_buffer]);
+-    this->hidden->next_buffer = (this->hidden->next_buffer + 1) % NUM_BUFFERS;
++    AudioOutBuffer *buffer = &this->hidden->buffer[this->hidden->next_buffer];
++    const Result res = SWITCHAUDIO_QueueBuffer(buffer);
++    if (R_FAILED(res)) {
++        fprintf(stderr, "Switch 2 audio: audoutAppendAudioOutBuffer failed (0x%x)\n", res);
++        SDL_OpenedAudioDeviceDisconnected(this);
++        return;
++    }
++    if (!this->hidden->reported_pcm) {
++        const Uint8 *samples = buffer->buffer;
++        for (u64 i = 0; i < buffer->data_size; ++i) {
++            if (samples[i]) {
++                this->hidden->reported_pcm = true;
++                fprintf(stderr, "Switch 2 audio: first nonzero PCM buffer accepted after %u releases\n",
++                        this->hidden->released_buffers);
++                break;
++            }
++        }
++    }
+ }
+ 
+ static void
+ SWITCHAUDIO_WaitDevice(_THIS)
+ {
+-    audoutWaitPlayFinish(&this->hidden->released_out_buffer, &this->hidden->released_out_count, UINT64_MAX);
++    // A shutdown must be able to join SDL's audio thread if the service stops releasing buffers.
++    while (!SDL_AtomicGet(&this->shutdown) && SDL_AtomicGet(&this->enabled)) {
++        AudioOutBuffer *released = NULL;
++        u32 count = 0;
++        const Result res = audoutWaitPlayFinish(&released, &count, 100000000ULL);
++        if (R_SUCCEEDED(res)) {
++            if (count == 0) {
++                continue; // A signaled event can arrive without a released buffer.
++            }
++            for (int i = 0; i < NUM_BUFFERS; ++i) {
++                if (released == &this->hidden->buffer[i]) {
++                    this->hidden->next_buffer = i;
++                    if (++this->hidden->released_buffers == 64) {
++                        u64 played = 0;
++                        const Result played_result = audoutGetAudioOutPlayedSampleCount(&played);
++                        fprintf(stderr, "Switch 2 audio: 64 buffers released, %llu played samples (0x%x)\n",
++                                (unsigned long long)played, played_result);
++                    }
++                    return;
++                }
++            }
++            fprintf(stderr, "Switch 2 audio: audout returned an unknown buffer\n");
++        } else if (R_VALUE(res) == KERNELRESULT(TimedOut)) {
++            if (!this->hidden->reported_timeout) {
++                this->hidden->reported_timeout = true;
++                fprintf(stderr, "Switch 2 audio: timeout waiting for audout after %u buffer releases\n",
++                        this->hidden->released_buffers);
++            }
++            continue;
++        } else {
++            fprintf(stderr, "Switch 2 audio: audoutWaitPlayFinish failed (0x%x)\n", res);
++        }
++        SDL_OpenedAudioDeviceDisconnected(this);
++        return;
++    }
+ }
+ 
+ static Uint8
+diff --git a/src/audio/switch/SDL_switchaudio.h b/src/audio/switch/SDL_switchaudio.h
+index b618e2a..1a27d67 100644
+--- a/src/audio/switch/SDL_switchaudio.h
++++ b/src/audio/switch/SDL_switchaudio.h
+@@ -33,16 +33,15 @@
+ struct SDL_PrivateAudioData
+ {
+     AudioOutBuffer buffer[NUM_BUFFERS];
+-    AudioOutBuffer *released_out_buffer;
+-    u32 released_out_count;
++    unsigned released_buffers;
++    bool reported_pcm;
++    bool reported_timeout;
+     /* The raw allocated mixing buffer. */
+     Uint8   *rawbuf;
+     /* Individual mixing buffers. */
+     void *out_buffers[NUM_BUFFERS];
+     /* Index of the next available mixing buffer. */
+     int     next_buffer;
+-    /* Currently playing buffer */
+-    int     cur_buffer;
+ };
+ 
+ #endif /* SDL_switchaudio_h_ */

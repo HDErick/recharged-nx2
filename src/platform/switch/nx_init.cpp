@@ -26,11 +26,14 @@
 // Raise libnx's nvservices transfer memory (weak default 8 MiB, ~4000 NvMap handles)
 // so large texture/shader pools never hit 0x235C (LibnxNvidiaError_SharedMemoryTooSmall).
 extern "C" u32 __nx_nv_transfermem_size = 16u * 1024u * 1024u;
+#if !defined(__SWITCH2__)
 extern "C" void charged_switch_init_fast_alloc(void);
+#endif
 
 namespace
 {
 int g_nxlink = -1;
+#if !defined(__SWITCH2__)
 bool g_boosted = false;
 
 // Boost mode runs the CPU at 1785 MHz instead of 1020 and slows the GPU.
@@ -377,9 +380,13 @@ extern "C" Result __wrap_svcSetThreadCoreMask(Handle handle, s32 preferred_core,
     return __real_svcSetThreadCoreMask(handle, preferred_core, affinity_mask);
 }
 
+#endif
+
 extern "C" void userAppInit(void)
 {
+#if !defined(__SWITCH2__)
     g_main_thread = threadGetCurHandle();
+#endif
     // Sockets for LAN play, and the console output under `nxlink -s`.
     if (R_SUCCEEDED(socketInitializeDefault())) g_nxlink = nxlinkStdio();
 
@@ -399,6 +406,7 @@ extern "C" void userAppInit(void)
 
     // HOME > Close asks the game to close, as closing its window does on PC.
     appletLockExit();
+#if !defined(__SWITCH2__)
     charged_switch_init_fast_alloc();
     EnsureSystemCore();
     if (const u32 strip = g_strip_mask.load(std::memory_order_relaxed))
@@ -414,6 +422,7 @@ extern "C" void userAppInit(void)
                  g_process_mask.load(std::memory_order_relaxed),
                  g_system_core.load(std::memory_order_relaxed), g_npdm_status.c_str());
     ConfigureHandheldGpu384();
+#endif
 #if !defined(MSCHARGED_SWITCH_DEKO3D)
     // NVK lists only the GPUs it calls conformant without this; the Tegra X1
     // is not one of them.
@@ -425,6 +434,7 @@ extern "C" void userAppInit(void)
 
 extern "C" void charged_switch_end_startup_boost(void)
 {
+#if !defined(__SWITCH2__)
     SetCpuBoost(false);
     u32 curCfg = 0;
     const Result getRc = appletGetCurrentPerformanceConfiguration(&curCfg);
@@ -434,12 +444,14 @@ extern "C" void charged_switch_end_startup_boost(void)
     {
         g_sampler_thread = std::thread(SamplerLoop);
     }
+#endif
 }
 
 // The game's loading states show only a loading screen, which hardly uses the
 // GPU, while the CPU reads and sets up the next scene.
 extern "C" void charged_switch_follow_loading(unsigned task_state)
 {
+#if !defined(__SWITCH2__)
     static bool s_saw_to_game = false;
     constexpr unsigned kLoading =
         TASK_BOOT_TO_FE | TASK_FE_TO_GAME | TASK_GAME_TO_FE | TASK_BOOT_TO_GAME;
@@ -452,13 +464,18 @@ extern "C" void charged_switch_follow_loading(unsigned task_state)
     }
     else if ((task_state & kLoading) == 0 && s_saw_to_game)
         g_in_match.store(true, std::memory_order_release);
+#else
+    (void)task_state;
+#endif
 }
 
 extern "C" void userAppExit(void)
 {
+#if !defined(__SWITCH2__)
     g_sampler_stop.store(true, std::memory_order_release);
     if (g_sampler_thread.joinable()) g_sampler_thread.join();
     SetCpuBoost(false);
+#endif
     appletUnlockExit();
     if (g_nxlink >= 0) close(g_nxlink);
     socketExit();
@@ -501,12 +518,14 @@ extern "C" int __wrap_pthread_create(pthread_t* thread, const pthread_attr_t* at
         pthread_attr_init(&sized);
     if (size == 0) pthread_attr_setstacksize(&sized, 8u << 20);
     const int rc = __real_pthread_create(thread, &sized, start, arg);
+#if !defined(__SWITCH2__)
     if (rc == 0 && thread != nullptr && *thread != nullptr)
     {
         std::lock_guard<std::mutex> lock(g_threads_lock);
         if (g_created_count < 32)
             g_created_handles[g_created_count++] = reinterpret_cast<Thread*>(*thread)->handle;
     }
+#endif
     return rc;
 }
 
@@ -559,6 +578,7 @@ extern "C" int __real_SDL_SYS_SetThreadPriority(int priority);
 extern "C" int __wrap_SDL_SYS_SetThreadPriority(int priority)
 {
     constexpr int kHigh = 2, kTimeCritical = 3; // SDL2's SDL_ThreadPriority
+#if !defined(__SWITCH2__)
     EnsureSystemCore();
     if (priority == kTimeCritical && g_system_core.load(std::memory_order_relaxed) == 3)
     {
@@ -568,6 +588,7 @@ extern "C" int __wrap_SDL_SYS_SetThreadPriority(int priority)
             return 0;
         }
     }
+#endif
     return __real_SDL_SYS_SetThreadPriority(priority == kTimeCritical ? kHigh : priority);
 }
 

@@ -279,7 +279,7 @@ def prepare(root: Path, build: Path, name: str, *, check=False,
             discard_generated=False, export_patch: Path | None = None,
             nested_submodules=None, clang_format: str | None = None,
             format_config: Path | None = None, format_jobs: int | None = None, layers=(),
-            extra_series=()) -> Path:
+            extra_series=(), omit_dawn_test_fixtures=False) -> Path:
     """Prepare build/prepared/<name>/source, the tree that is compiled.
 
     For game sources (or with clang_format), prepared/<name>/patched holds the
@@ -294,6 +294,12 @@ def prepare(root: Path, build: Path, name: str, *, check=False,
     export_roots = ("include", "libs", "src") if name == "mscharged-decomp" else None
     sources = submodule_inputs(root, name, export_roots=export_roots,
                               nested_submodules=nested_submodules)
+    if omit_dawn_test_fixtures:
+        if name != "dawn":
+            raise PreparationError("--omit-dawn-test-fixtures is only valid for Dawn")
+        upstream = sources[0]
+        entries = git(upstream["repo"], "ls-tree", "-z", "--name-only", upstream["commit"]).split(b"\0")
+        export_roots = tuple(os.fsdecode(entry) for entry in entries if entry and entry != b"test")
     layers = sorted(set(layers))
     unknown = [layer for layer in layers if layer not in LAYERS]
     if unknown:
@@ -434,6 +440,8 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path("build"), help="Build directory receiving prepared/ (default: build)")
     parser.add_argument("--nested-submodule", action="append", dest="nested_submodules",
                         help="Export only these direct nested gitlinks, recursively at their pins; repeat for each. Omit to require all nested sources.")
+    parser.add_argument("--omit-dawn-test-fixtures", action="store_true",
+                        help="Omit Dawn's test/ shader fixtures from a production export")
     parser.add_argument("--clang-format", metavar="auto|off|PATH",
                         help="Format the compiled copy of the prepared C/C++ sources. auto (the decomp's default) "
                              "uses clang-format 16+ from PATH when available; off compiles an unformatted copy")
@@ -465,7 +473,8 @@ def main():
                        discard_generated=args.discard_generated, export_patch=args.export_patch,
                        nested_submodules=args.nested_submodules, clang_format=clang_format,
                        format_config=args.format_config, format_jobs=args.format_jobs, layers=args.layers,
-                       extra_series=args.extra_series)
+                       extra_series=args.extra_series,
+                       omit_dawn_test_fixtures=args.omit_dawn_test_fixtures)
         print(path)
     except (PreparationError, OSError, ValueError) as error:
         parser.exit(1, f"Source preparation failed: {error}\n")

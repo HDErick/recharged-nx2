@@ -1,0 +1,11 @@
+# libounce keeps CMAKE_SYSTEM_NAME=NintendoSwitch and adds NINTENDO_SWITCH2.
+if(DEFINED ENV{DEVKITPRO})
+    file(TO_CMAKE_PATH "$ENV{DEVKITPRO}" _mscharged_devkitpro)
+else()
+    set(_mscharged_devkitpro /opt/devkitpro)
+endif()
+if(NOT EXISTS "${_mscharged_devkitpro}/libounce/cmake/Switch2.cmake")
+    message(FATAL_ERROR "Switch 2 requires ounce-devkit (libounce) at ${_mscharged_devkitpro}")
+endif()
+set(ENV{DEVKITPRO} "${_mscharged_devkitpro}")
+include("${_mscharged_devkitpro}/libounce/cmake/Switch2.cmake")

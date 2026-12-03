@@ -25,10 +25,18 @@ set(CMAKE_DL_LIBS "")
 # libraries; the game modules must stay linked targets to become images.
 set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 
-option(MSCHARGED_SWITCH_DEKO3D
-    "Build Nintendo Switch with the native Deko3D backend instead of Mesa NVK Vulkan" ON)
-
+if(NINTENDO_SWITCH2)
+    set(_nvk_default "${CMAKE_SOURCE_DIR}/build/nvk-switch2")
+    set(_deko3d_default OFF)
+else()
+    set(_nvk_default "${CMAKE_SOURCE_DIR}/build/nvk-switch")
+    set(_deko3d_default ON)
+endif()
+option(MSCHARGED_SWITCH_DEKO3D "Build with the native Deko3D backend" ${_deko3d_default})
 if(MSCHARGED_SWITCH_DEKO3D)
+    if(NINTENDO_SWITCH2)
+        message(FATAL_ERROR "Switch 2 requires the NVK Vulkan backend. Set MSCHARGED_SWITCH_DEKO3D=OFF.")
+    endif()
     set(_dk_libnx "$ENV{DEVKITPRO}/libnx")
     if(NOT EXISTS "${_dk_libnx}/lib/libdeko3d.a")
         message(FATAL_ERROR "No libdeko3d.a in ${_dk_libnx}/lib")
@@ -38,14 +46,17 @@ if(MSCHARGED_SWITCH_DEKO3D)
         IMPORTED_LOCATION "${_dk_libnx}/lib/libdeko3d.a"
         INTERFACE_INCLUDE_DIRECTORIES "${_dk_libnx}/include")
 else()
-    set(MSCHARGED_SWITCH_NVK_DIR "${CMAKE_SOURCE_DIR}/build/nvk-switch" CACHE PATH
-        "The NVK Vulkan driver for the Switch, from tools/switch/build-nvk.sh")
+    set(MSCHARGED_SWITCH_NVK_DIR "${_nvk_default}" CACHE PATH "NVK Vulkan SDK for the selected Switch model")
     if(NOT EXISTS "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
-        message(FATAL_ERROR "No NVK driver in ${MSCHARGED_SWITCH_NVK_DIR}: run tools/switch/build-nvk.sh")
+        message(FATAL_ERROR "No Vulkan archive in ${MSCHARGED_SWITCH_NVK_DIR}; set MSCHARGED_SWITCH_NVK_DIR to the target's NVK SDK")
     endif()
     add_library(charged_switch_vulkan STATIC IMPORTED GLOBAL)
     set_target_properties(charged_switch_vulkan PROPERTIES
         IMPORTED_LOCATION "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
+    if(NINTENDO_SWITCH2)
+        # The Switch 2 SDK's libvulkan.a is a GNU ld script that names the Mesa archive.
+        target_link_directories(charged_switch_vulkan INTERFACE "${MSCHARGED_SWITCH_NVK_DIR}/lib")
+    endif()
 endif()
 
 # The Wii disc reader in place of nod, whose Rust has no standard library here.

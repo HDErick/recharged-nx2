@@ -150,6 +150,12 @@
         "MSCHARGED_BUILD_ORIGINAL_LOADING_DIAGNOSTIC": false,
         "MSCHARGED_STATIC_GAME": true
       }
+    },
+    {
+      "name": "switch2",
+      "inherits": "switch",
+      "displayName": "Nintendo Switch 2 homebrew (Release, libounce)",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/NintendoSwitch2.cmake"
     }
   ],
   "buildPresets": [
@@ -194,6 +200,13 @@
     {
       "name": "switch",
       "configurePreset": "switch",
+      "targets": [
+        "mscharged_nro"
+      ]
+    },
+    {
+      "name": "switch2",
+      "configurePreset": "switch2",
       "targets": [
         "mscharged_nro"
       ]

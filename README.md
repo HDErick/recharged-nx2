@@ -21,7 +21,79 @@ This is **not an emulator**: the game's reconstructed C++ source from [mscharged
 > [!IMPORTANT]
 > **The downloads contain no game files.** You need your own, legally obtained copy of the game as an `.iso`, `.rvz` or `.wbfs` disc image: USA (`R4QE01`, revision 1), Europe (`R4QP01`, revision 1 or 2), Japan (`R4QJ01`) or Korea (`R4QK01`). This project cannot help you obtain one.
 
-## Highlights
+## Building for Nintendo Switch 2
+
+This fork adds a `switch2` preset for devkitA64 and libounce. It runs at
+1920×1080 in handheld and docked modes, uses Mesa NVK for Vulkan, and plays
+48 kHz stereo audio through Horizon's `audout` service. The Switch 2
+build is based on [markaurel13's `nx-60fps-custom` branch][nx-custom]
+and uses its shared game optimizations. The Deko3D features below apply
+to the original Nintendo Switch build.
+
+[nx-custom]: https://github.com/markaurel13/recharged_nx/tree/nx-60fps-custom
+
+### Requirements
+
+- devkitPro with devkitA64 and the [ounce-devkit](https://github.com/ouncebrew/ounce-devkit).
+  Check that `$DEVKITPRO/libounce/cmake/Switch2.cmake` exists.
+- The unpacked **Mesa 26.2.7 Switch 2 Horizon SDK**. Use the SDK's
+  `opt/devkitpro/portlibs/switch2` directory, which contains both
+  `lib/libvulkan.a` and `lib/libmesa_vulkan.a`.
+- Switch portlibs for bzip2, liblzma, zlib, zstd and Expat. With devkitPro's
+  package manager these are `switch-bzip2`, `switch-liblzma`, `switch-zlib`,
+  `switch-zstd` and `switch-expat`.
+- Bash, Git 2.49 or newer, CMake 3.25 or newer, Ninja, Python 3.10 or newer,
+  Make, Tcl (`tclsh`) and a host C compiler for SQLite's code generator.
+  On Windows, use the devkitPro MSYS2 shell with its MSYS CMake and Ninja.
+
+### Configure and build
+
+```bash
+git clone --branch nx-60fps-custom https://github.com/HDErick/recharged-nx2.git
+cd recharged-nx2
+
+export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
+mesa_sdk=/path/to/mesa-26.2.7-switch2-horizon-sdk/opt/devkitpro/portlibs/switch2
+host_cc=$(command -v gcc)
+
+# MSYS2 needs this to export the pinned zstd source tree's symlinks.
+if [ -n "${MSYSTEM:-}" ]; then export MSYS=winsymlinks:sys; fi
+
+python3 tools/setup_dependencies.py --switch --shallow
+bash tools/switch/build-switch2-sdl2.sh
+
+cmake --preset switch2 \
+  -DMSCHARGED_SWITCH_NVK_DIR="$mesa_sdk" \
+  -DMSCHARGED_SWITCH_ICON="$PWD/icon.jpg" \
+  -DMSCHARGED_SQLITE_HOST_CC="$host_cc" \
+  -DCMAKE_NINJA_FORCE_RESPONSE_FILE=ON
+cmake --build --preset switch2 --parallel 8
+```
+
+In MSYS2, write Windows paths as `/c/...` or `/f/...`. Set `host_cc` to a
+native Windows GCC path if you use a separate host toolchain. CMake finds
+`tclsh` and `make` on `PATH`. You can also point `MSCHARGED_SQLITE_TCLSH` and
+`MSCHARGED_SQLITE_MAKE` at their full paths.
+
+If you build liblzma yourself, use the libounce toolchain and pass
+`-DLIBLZMA_INCLUDE_DIR=/path/to/include` and
+`-DLIBLZMA_LIBRARY=/path/to/lib/liblzma.a` to the Recharged configure step.
+
+The SDL2 helper builds the pinned `audout` backend under
+`build/switch2-deps/prefix-audout`. Keep `SDL_CPUINFO=ON` when supplying your
+own build through `MSCHARGED_SWITCH2_SDL2_PREFIX`. SDL2 uses CPU feature
+detection to select the ARM sample converters. The Switch 2 preset embeds
+this fork's root `icon.jpg`. To override it, pass a 256×256 JPEG to
+`MSCHARGED_SWITCH_ICON`.
+
+### Install on the SD card
+
+Copy `build/switch2/recharged.nro` and the `build/switch2/assets/` folder into
+`/switch/recharged/`. Copy your own Wii disc image to `/switch/recharged/game/`
+and start Recharged from the Homebrew Menu in title mode under kaiHEN.
+The session log is at `/switch/recharged/logs/recharged.log`.
+
+## Nintendo Switch highlights
 
 - **Native Deko3D GPU Backend**: Built directly on `libdeko3d`, `uam`, and `SPIRV-Cross` with a pre-warmed persistent SQLite pipeline cache (eliminating shader stutter during matches).
 - **60 FPS Performance at Stock Clocks (Offline Build)**:

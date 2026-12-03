@@ -391,3 +391,16 @@ index 362da1a..423b900 100644
  #else
  // Adapt to different spellings of the struct std::tm extension fields.
  #if defined(tm_gmtoff)
+
+diff --git a/third_party/CMakeLists.txt b/third_party/CMakeLists.txt
+--- a/third_party/CMakeLists.txt
++++ b/third_party/CMakeLists.txt
+@@ -43,7 +43,7 @@
+ 
+ set(ABSL_ROOT_DIR ${DAWN_ABSEIL_DIR})
+ if (NOT TARGET absl::strings)
+-    if (DAWN_PLATFORM_SWITCH)
++    if (DAWN_PLATFORM_SWITCH AND NOT DAWN_SWITCH_ABSEIL_PREPATCHED)
+         set(_dawn_switch_abseil_patch "${Dawn_SOURCE_DIR}/patches/abseil-cpp.patch")
+         if (EXISTS "${_dawn_switch_abseil_patch}")
+             find_program(PATCH_EXECUTABLE patch)

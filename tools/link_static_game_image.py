@@ -29,6 +29,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from msys_switch_arguments import read_response, response_file
+
 # Sections the program sees as the image (code, read-only data, data, zeroed data).
 RANGES = ("text", "rodata", "data", "bss")
 
@@ -91,7 +93,8 @@ def parse_link_command(command):
         # Other options belong to the shared-library link (-Bsymbolic-functions,
         # --gc-sections, -soname) and have no meaning for a relocatable image.
 
-    arguments = iter(command[1:])
+    arguments = iter(word for arg in command[1:]
+                     for word in (read_response(arg[1:]) if arg.startswith("@") else (arg,)))
     for argument in arguments:
         if argument == "-o":
             output = next(arguments)
@@ -192,6 +195,8 @@ def main():
             # Which exports the module defines: like dlsym, an export the
             # module lacks is simply absent (null) for the program.
             everything = work / "everything.o"
+            if sys.platform in ("msys", "cygwin"):
+                inputs = [response_file(work / "inputs.rsp", inputs)]
             run([args.ld, "-r", "--force-group-allocation", "-o", str(everything), *inputs])
             defined = symbols(args.nm, str(everything), True)
             present = [name for name in exports if name in defined]
