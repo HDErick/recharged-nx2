@@ -34,6 +34,7 @@ add_custom_command(TARGET mscharged POST_BUILD
             "$<TARGET_FILE_DIR:mscharged>/assets/launcher/LICENSE-APACHE"
     VERBATIM)
 
-# The Homebrew Menu's entry: title, version and icon (assets/switch).
+# The Homebrew Menu's entry.
+set(MSCHARGED_SWITCH_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/switch/icon.jpg" CACHE FILEPATH "256x256 JPEG for the NRO")
 nx_generate_nacp(recharged.nacp NAME "Recharged" AUTHOR "Recharged" VERSION "${MSCHARGED_PORT_VERSION}")
-nx_create_nro(mscharged NACP recharged.nacp ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/switch/icon.jpg")
+nx_create_nro(mscharged NACP recharged.nacp ICON "${MSCHARGED_SWITCH_ICON}")

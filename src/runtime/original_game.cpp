@@ -4688,6 +4688,9 @@ int mscharged::RunOriginalGame(int argc, char** argv,
         };
         wgpu::Texture retainedEFB;
         Check(!resizeCheck || nativeSend, "Resize qualification requires source-native send");
+#if defined(__SWITCH2__)
+        bool loggedAudioPipeline=false;
+#endif
         while(!exit && (interactive || !snapshot)) {
             for(const auto* event=aurora_update();event->type!=AURORA_NONE;++event) {
                 if(event->type!=AURORA_EXIT)continue;
@@ -4791,6 +4794,26 @@ int mscharged::RunOriginalGame(int argc, char** argv,
                 }
             }
             mscharged::diagnostic::ServiceMovieHardware();
+#if defined(__SWITCH2__)
+            if(!loggedAudioPipeline && std::chrono::steady_clock::now()-start>=std::chrono::seconds(8)) {
+                loggedAudioPipeline=true;
+                const auto ai=mscharged::platform::GetNativeAIStatus();
+                const auto output=mscharged::platform::GetNativeAIOutputStatus();
+                const auto observed=mscharged::platform::GetNativeAIObservationStatus();
+                const auto delivery=mscharged::platform::GetNativeAIDeliveryStatus();
+                mscharged::platform::SessionLogLine("Switch 2 audio: AI running " + std::to_string(ai.running)
+                    + ", gain " + std::to_string(mscharged::platform::GetNativeAIOutputGain())
+                    + ", input " + std::to_string(ai.input_frequency) + " Hz, device "
+                    + std::to_string(ai.device_frequency) + " Hz / " + std::to_string(ai.device_frames) + " frames"
+                    + ", device resumed " + std::to_string(output.device_start_ns != 0)
+                    + ", DMA blocks submitted " + std::to_string(ai.submitted_blocks)
+                    + ", consumed " + std::to_string(ai.consumed_blocks)
+                    + ", silent " + std::to_string(delivery.silent_blocks)
+                    + ", callbacks " + std::to_string(ai.dispatched_callbacks)
+                    + ", SDL pulls " + std::to_string(observed.sdl_pull_calls)
+                    + ", short pulls " + std::to_string(delivery.sdl_short_pulls));
+            }
+#endif
             if(requestSH) {
                 const auto status=requestSH();
                 if(status!=lastRequest) {

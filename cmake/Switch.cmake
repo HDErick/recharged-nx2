@@ -25,14 +25,22 @@ set(CMAKE_DL_LIBS "")
 # libraries; the game modules must stay linked targets to become images.
 set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 
-set(MSCHARGED_SWITCH_NVK_DIR "${CMAKE_SOURCE_DIR}/build/nvk-switch" CACHE PATH
-    "The NVK Vulkan driver for the Switch, from tools/switch/build-nvk.sh")
+if(NINTENDO_SWITCH2)
+    set(_nvk_default "${CMAKE_SOURCE_DIR}/build/nvk-switch2")
+else()
+    set(_nvk_default "${CMAKE_SOURCE_DIR}/build/nvk-switch")
+endif()
+set(MSCHARGED_SWITCH_NVK_DIR "${_nvk_default}" CACHE PATH "NVK Vulkan SDK for the selected Switch model")
 if(NOT EXISTS "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
-    message(FATAL_ERROR "No NVK driver in ${MSCHARGED_SWITCH_NVK_DIR}: run tools/switch/build-nvk.sh")
+    message(FATAL_ERROR "No Vulkan archive in ${MSCHARGED_SWITCH_NVK_DIR}; set MSCHARGED_SWITCH_NVK_DIR to the target's NVK SDK")
 endif()
 add_library(charged_switch_vulkan STATIC IMPORTED GLOBAL)
 set_target_properties(charged_switch_vulkan PROPERTIES
     IMPORTED_LOCATION "${MSCHARGED_SWITCH_NVK_DIR}/lib/libvulkan.a")
+if(NINTENDO_SWITCH2)
+    # The Switch 2 SDK's libvulkan.a is a GNU ld script that names the Mesa archive.
+    target_link_directories(charged_switch_vulkan INTERFACE "${MSCHARGED_SWITCH_NVK_DIR}/lib")
+endif()
 
 # The Wii disc reader in place of nod, whose Rust has no standard library here.
 include(cmake/WiiDisc.cmake)

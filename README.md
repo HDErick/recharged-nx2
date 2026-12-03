@@ -10,6 +10,10 @@ Wii game into a real PC program. It is not an emulator: the game's own code
 runs unchanged, and Recharged supplies what the Wii hardware used to provide:
 graphics, sound, controllers, disc access and saves.
 
+This fork also runs on Nintendo Switch 2 as homebrew. See
+[Building for Nintendo Switch 2](#building-for-nintendo-switch-2) for the
+toolchain, audio backend and SD card setup.
+
 <p align="center">
   <img src="docs/images/launcher.png" width="840" alt="The Recharged launcher, with the disc checked and ready to play">
 </p>
@@ -59,6 +63,72 @@ macOS 15+, Apple Silicon and Intel<br>
 
 The [install guide](docs/INSTALL.md) covers the first start on Windows and
 macOS. Once installed, the launcher keeps Recharged up to date in place.
+
+## Building for Nintendo Switch 2
+
+This fork adds a `switch2` preset for devkitA64 and libounce. It runs at
+1920×1080 in handheld and docked modes, uses Mesa NVK for Vulkan, and plays
+48 kHz stereo audio through Horizon's `audout` service.
+
+### Requirements
+
+- devkitPro with devkitA64 and the [ounce-devkit](https://github.com/ouncebrew/ounce-devkit).
+  Check that `$DEVKITPRO/libounce/cmake/Switch2.cmake` exists.
+- The unpacked **Mesa 26.2.7 Switch 2 Horizon SDK**. Use the SDK's
+  `opt/devkitpro/portlibs/switch2` directory, which contains both
+  `lib/libvulkan.a` and `lib/libmesa_vulkan.a`.
+- Switch portlibs for bzip2, liblzma, zlib, zstd and Expat. With devkitPro's
+  package manager these are `switch-bzip2`, `switch-liblzma`, `switch-zlib`,
+  `switch-zstd` and `switch-expat`.
+- Bash, Git 2.49 or newer, CMake 3.25 or newer, Ninja, Python 3.10 or newer,
+  Make, Tcl (`tclsh`) and a host C compiler for SQLite's code generator.
+  On Windows, use the devkitPro MSYS2 shell with its MSYS CMake and Ninja.
+
+### Configure and build
+
+```bash
+git clone --branch feat/competitive https://github.com/HDErick/recharged-nx2.git
+cd recharged-nx2
+
+export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
+mesa_sdk=/path/to/mesa-26.2.7-switch2-horizon-sdk/opt/devkitpro/portlibs/switch2
+host_cc=$(command -v gcc)
+
+# MSYS2 needs this to export the pinned zstd source tree's symlinks.
+if [ -n "${MSYSTEM:-}" ]; then export MSYS=winsymlinks:sys; fi
+
+python3 tools/setup_dependencies.py --switch --shallow
+bash tools/switch/build-switch2-sdl2.sh
+
+cmake --preset switch2 \
+  -DMSCHARGED_SWITCH_NVK_DIR="$mesa_sdk" \
+  -DMSCHARGED_SWITCH_ICON="$PWD/icon.jpg" \
+  -DMSCHARGED_SQLITE_HOST_CC="$host_cc" \
+  -DCMAKE_NINJA_FORCE_RESPONSE_FILE=ON
+cmake --build --preset switch2 --parallel 8
+```
+
+In MSYS2, write Windows paths as `/c/...` or `/f/...`. Set `host_cc` to a
+native Windows GCC path if you use a separate host toolchain. CMake finds
+`tclsh` and `make` on `PATH`. You can also point `MSCHARGED_SQLITE_TCLSH` and
+`MSCHARGED_SQLITE_MAKE` at their full paths.
+
+If you build liblzma yourself, use the libounce toolchain and pass
+`-DLIBLZMA_INCLUDE_DIR=/path/to/include` and
+`-DLIBLZMA_LIBRARY=/path/to/lib/liblzma.a` to the Recharged configure step.
+
+The SDL2 helper builds the pinned `audout` backend under
+`build/switch2-deps/prefix-audout`. Keep `SDL_CPUINFO=ON` when supplying your
+own build through `MSCHARGED_SWITCH2_SDL2_PREFIX`. SDL2 uses CPU feature
+detection to select the ARM sample converters. The icon can be any 256×256
+JPEG supplied through `MSCHARGED_SWITCH_ICON`.
+
+### Install on the SD card
+
+Copy `build/switch2/recharged.nro` and the `build/switch2/assets/` folder into
+`/switch/recharged/`. Copy your own Wii disc image to `/switch/recharged/game/`
+and start Recharged from the Homebrew Menu in title mode under kaiHEN.
+The session log is at `/switch/recharged/logs/recharged.log`.
 
 ## Highlights
 
@@ -141,10 +211,9 @@ See [how it works](docs/ARCHITECTURE.md).
 come from the original code, except for the optional tweaks you turn on and the
 three listed bug fixes.
 
-**Does it run on a Nintendo Switch?** Only as **homebrew**. A homebrew
-version is in development for Switch consoles with custom firmware
-(Atmosphère). It is not an official Switch game and not on the eShop, and an
-unmodified Switch cannot start it. See the [Switch guide](docs/SWITCH.md).
+**Does it run on a Nintendo Switch?** Recharged runs as homebrew. See the
+[original Switch guide](docs/SWITCH.md) for Atmosphère and the
+[Switch 2 build instructions](#building-for-nintendo-switch-2) for kaiHEN.
 
 **Something does not work.** See [troubleshooting](docs/TROUBLESHOOTING.md),
 and [CONTRIBUTING](CONTRIBUTING.md) for how to report it.

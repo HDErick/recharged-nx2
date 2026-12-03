@@ -21,6 +21,7 @@
 namespace
 {
 int g_nxlink = -1;
+#if !defined(__SWITCH2__)
 bool g_boosted = false;
 
 // Boost mode runs the CPU at 1785 MHz instead of 1020 and slows the GPU.
@@ -31,6 +32,10 @@ void SetCpuBoost(bool on)
     g_boosted = on;
     std::fprintf(stderr, "CPU boost: %s\n", on ? "on" : "off");
 }
+#else
+// Keep libounce's default clocks. FastLoad on Switch 2 can leave the GPU at its minimum clock.
+void SetCpuBoost(bool) {}
+#endif
 }
 
 extern "C" void userAppInit(void)

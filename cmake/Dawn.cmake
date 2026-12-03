@@ -40,6 +40,12 @@ function(mscharged_add_dawn)
         # Vulkan through NVK, linked in (tools/switch/build-nvk.sh), rendering
         # to the console's window (patches/dawn 0007).
         set(DAWN_PLATFORM_SWITCH ON)
+        # The Switch patch series already updates the pinned Abseil sources.
+        set(DAWN_SWITCH_ABSEIL_PREPATCHED ON)
+        if(NINTENDO_SWITCH2 AND CMAKE_HOST_SYSTEM_NAME STREQUAL "MSYS")
+            # The GCC module scanner bypasses the response-file launcher.
+            set(DAWN_SUPPORTS_CXX_MODULES OFF)
+        endif()
         set(DAWN_USE_WAYLAND OFF)
         set(DAWN_USE_X11 OFF)
         set(DAWN_ENABLE_VULKAN ON)

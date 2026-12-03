@@ -4,11 +4,23 @@ if(NINTENDO_SWITCH)
     mscharged_prepare_dependency(sdl3on2 MSCHARGED_SDL3ON2_PREPARED)
     function(mscharged_add_sdl)
         set(NX ON)
-        set(portlibs "$ENV{DEVKITPRO}/portlibs/switch/lib")
-        # SDL2's own link order.
-        set(SDL2_LIBRARIES "${portlibs}/libSDL2.a" "${portlibs}/libEGL.a" "${portlibs}/libglapi.a"
-            "${portlibs}/libdrm_nouveau.a" "${portlibs}/libGLESv2.a" nx stdc++ m)
+        set(portlibs "$ENV{DEVKITPRO}/portlibs/switch")
+        if(NINTENDO_SWITCH2)
+            set(MSCHARGED_SWITCH2_SDL2_PREFIX "${CMAKE_SOURCE_DIR}/build/switch2-deps/prefix-audout" CACHE PATH
+                "Install prefix of the Switch 2 SDL2 audout library (tools/switch/build-switch2-sdl2.sh)")
+            if(NOT EXISTS "${MSCHARGED_SWITCH2_SDL2_PREFIX}/lib/libSDL2.a")
+                message(FATAL_ERROR "Switch 2 SDL2 audout is missing: run tools/switch/build-switch2-sdl2.sh or set MSCHARGED_SWITCH2_SDL2_PREFIX")
+            endif()
+            set(SDL2_LIBRARIES "${MSCHARGED_SWITCH2_SDL2_PREFIX}/lib/libSDL2.a" nx stdc++ m)
+        else()
+            # SDL2's own link order.
+            set(SDL2_LIBRARIES "${portlibs}/lib/libSDL2.a" "${portlibs}/lib/libEGL.a" "${portlibs}/lib/libglapi.a"
+                "${portlibs}/lib/libdrm_nouveau.a" "${portlibs}/lib/libGLESv2.a" nx stdc++ m)
+        endif()
         add_subdirectory("${MSCHARGED_SDL3ON2_PREPARED}" "${CMAKE_CURRENT_BINARY_DIR}/extern/sdl3on2" EXCLUDE_FROM_ALL)
+        if(NINTENDO_SWITCH2)
+            target_include_directories(sdl3on2 SYSTEM BEFORE PRIVATE "${MSCHARGED_SWITCH2_SDL2_PREFIX}/include")
+        endif()
     endfunction()
     mscharged_add_sdl()
     add_dependencies(sdl3on2 verify_prepared)

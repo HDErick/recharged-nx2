@@ -1,0 +1,51 @@
+diff --git a/src/s3_switch.c b/src/s3_switch.c
+--- a/src/s3_switch.c
++++ b/src/s3_switch.c
+@@ -29,8 +29,24 @@
+ static bool s3_quit_sent;
+ static S3_DisplayMode s3_display_mode;
+ 
++#if defined(__SWITCH2__)
++enum { S3_SWITCH2_WIDTH = 1920, S3_SWITCH2_HEIGHT = 1080 };
++#endif
++
+ static void S3_SwitchScreenSize(AppletOperationMode mode, int* w, int* h)
+ {
++#if defined(__SWITCH2__)
++    // Match the dimensions used by the native Vulkan surface.
++    u32 width = 0, height = 0;
++    (void)mode;
++    if (R_SUCCEEDED(nwindowGetDimensions(nwindowGetDefault(), &width, &height)) && width && height) {
++        *w = (int)width;
++        *h = (int)height;
++        return;
++    }
++    *w = S3_SWITCH2_WIDTH;
++    *h = S3_SWITCH2_HEIGHT;
++#else
+     // Docked output is 1080p, handheld is the 720p panel.
+     if (mode == AppletOperationMode_Console) {
+         *w = 1920;
+@@ -39,6 +55,7 @@
+         *w = 1280;
+         *h = 720;
+     }
++#endif
+ }
+ 
+ static bool S3_UninitializedVideo(void)
+@@ -74,6 +91,14 @@
+ bool S3_SwitchInitVideo(void)
+ {
+     if (s3_video_refcount++ == 0) {
++#if defined(__SWITCH2__)
++        // Set both modes before Dawn creates the Vulkan surface.
++        const Result result = nwindowSetModeDimensions(nwindowGetDefault(),
++            S3_SWITCH2_WIDTH, S3_SWITCH2_HEIGHT, S3_SWITCH2_WIDTH, S3_SWITCH2_HEIGHT);
++        if (R_FAILED(result)) {
++            SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "Switch 2: could not set the native window to 1920x1080 (0x%08x)", result);
++        }
++#endif
+         s3_operation_mode = appletGetOperationMode();
+         s3_focused = appletGetFocusState() == AppletFocusState_InFocus;
+     }
