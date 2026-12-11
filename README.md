@@ -24,8 +24,8 @@ This is **not an emulator**: the game's reconstructed C++ source from [mscharged
 ## Building for Nintendo Switch 2
 
 This fork adds a `switch2` preset for devkitA64 and libounce. It runs at
-1920×1080 in handheld and docked modes, uses Mesa NVK for Vulkan, and plays
-48 kHz stereo audio through Horizon's `audout` service. The Switch 2
+1920×1080 in handheld and docked modes, uses Drako3D for the Tegra T239 GPU,
+and plays 48 kHz stereo audio through Horizon's `audout` service. The Switch 2
 build is based on [markaurel13's `nx-60fps-custom` branch][nx-custom]
 and uses its shared game optimizations. The Deko3D features below apply
 to the original Nintendo Switch build.
@@ -36,9 +36,13 @@ to the original Nintendo Switch build.
 
 - devkitPro with devkitA64 and the [ounce-devkit](https://github.com/ouncebrew/ounce-devkit).
   Check that `$DEVKITPRO/libounce/cmake/Switch2.cmake` exists.
-- The unpacked **Mesa 26.2.7 Switch 2 Horizon SDK**. Use the SDK's
-  `opt/devkitpro/portlibs/switch2` directory, which contains both
-  `lib/libvulkan.a` and `lib/libmesa_vulkan.a`.
+- An Ampere build of [Drako3D][drako3d] with the VI2 presentation fixes
+  used by the [BO2 Switch port][bo2-nx]. Set the header directory and archive
+  path in the configure command below.
+- The **Mesa 26.2.7 Switch 2 Horizon SDK** distribution that includes
+  `include/uam2rt.h` and `lib/libuam2rt.a` under
+  `opt/devkitpro/portlibs/switch2`. The UAM2 runtime compiles shaders on the
+  console and the renderer uses Ampere-specific shader cache keys.
 - Switch portlibs for bzip2, liblzma, zlib, zstd and Expat. With devkitPro's
   package manager these are `switch-bzip2`, `switch-liblzma`, `switch-zlib`,
   `switch-zstd` and `switch-expat`.
@@ -54,6 +58,8 @@ cd recharged-nx2
 
 export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
 mesa_sdk=/path/to/mesa-26.2.7-switch2-horizon-sdk/opt/devkitpro/portlibs/switch2
+drako_include=/path/to/drako3d/include
+drako_archive=/path/to/ampere/libdrako3d.a
 host_cc=$(command -v gcc)
 
 # MSYS2 needs this to export the pinned zstd source tree's symlinks.
@@ -63,7 +69,9 @@ python3 tools/setup_dependencies.py --switch --shallow
 bash tools/switch/build-switch2-sdl2.sh
 
 cmake --preset switch2 \
-  -DMSCHARGED_SWITCH_NVK_DIR="$mesa_sdk" \
+  -DMSCHARGED_SWITCH_DRAKO3D_INCLUDE_DIR="$drako_include" \
+  -DMSCHARGED_SWITCH_DRAKO3D_LIBRARY="$drako_archive" \
+  -DMSCHARGED_SWITCH_UAM2_DIR="$mesa_sdk" \
   -DMSCHARGED_SWITCH_ICON="$PWD/icon.jpg" \
   -DMSCHARGED_SQLITE_HOST_CC="$host_cc" \
   -DCMAKE_NINJA_FORCE_RESPONSE_FILE=ON
@@ -86,12 +94,19 @@ detection to select the ARM sample converters. The Switch 2 preset embeds
 this fork's root `icon.jpg`. To override it, pass a 256×256 JPEG to
 `MSCHARGED_SWITCH_ICON`.
 
+For a Vulkan build, use a separate build directory, set
+`-DMSCHARGED_SWITCH_DRAKO3D=OFF`, and pass the NVK SDK prefix via
+`-DMSCHARGED_SWITCH_NVK_DIR`.
+
 ### Install on the SD card
 
 Copy `build/switch2/recharged.nro` and the `build/switch2/assets/` folder into
 `/switch/recharged/`. Copy your own Wii disc image to `/switch/recharged/game/`
 and start Recharged from the Homebrew Menu in title mode under kaiHEN.
 The session log is at `/switch/recharged/logs/recharged.log`.
+
+[drako3d]: https://github.com/ouncebrew/drako3d
+[bo2-nx]: https://github.com/HDErick/bo2-switch-port/tree/NX
 
 ## Nintendo Switch highlights
 

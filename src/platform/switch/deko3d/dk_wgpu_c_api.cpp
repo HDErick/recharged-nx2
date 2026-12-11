@@ -166,13 +166,19 @@ void FillAdapterInfo(WGPUAdapterInfo* info) noexcept {
     if (!info) return;
     std::memset(info, 0, sizeof(*info));
     info->vendor = ToStringView("NVIDIA");
+#if defined(__SWITCH2__)
+    info->architecture = ToStringView("Ampere T239");
+    info->device = ToStringView("NVIDIA Tegra T239 (Drako3D)");
+    info->description = ToStringView("Nintendo Switch 2 Drako3D");
+#else
     info->architecture = ToStringView("Maxwell GM20B");
     info->device = ToStringView("NVIDIA Tegra X1 (Deko3D)");
     info->description = ToStringView("Nintendo Switch Deko3D");
+    info->deviceID = 0x0FA0;
+#endif
     info->backendType = WGPUBackendType_Vulkan;
     info->adapterType = WGPUAdapterType_IntegratedGPU;
     info->vendorID = 0x10DE;
-    info->deviceID = 0x0FA0;
     info->subgroupMinSize = 32;
     info->subgroupMaxSize = 32;
 }

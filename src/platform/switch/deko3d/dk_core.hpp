@@ -1,6 +1,10 @@
 #pragma once
 
+#if defined(__SWITCH2__)
+#include <drako3d.h>
+#else
 #include <deko3d.h>
+#endif
 #include <switch.h>
 
 #include <atomic>

@@ -33,7 +33,11 @@ extern "C" void charged_switch_init_fast_alloc(void);
 namespace
 {
 int g_nxlink = -1;
+}
+
 #if !defined(__SWITCH2__)
+namespace
+{
 bool g_boosted = false;
 
 // Boost mode runs the CPU at 1785 MHz instead of 1020 and slows the GPU.
@@ -423,7 +427,7 @@ extern "C" void userAppInit(void)
                  g_system_core.load(std::memory_order_relaxed), g_npdm_status.c_str());
     ConfigureHandheldGpu384();
 #endif
-#if !defined(MSCHARGED_SWITCH_DEKO3D)
+#if !defined(MSCHARGED_SWITCH_NATIVE_GRAPHICS)
     // NVK lists only the GPUs it calls conformant without this; the Tegra X1
     // is not one of them.
     setenv("NVK_I_WANT_A_BROKEN_VULKAN_DRIVER", "1", 0);

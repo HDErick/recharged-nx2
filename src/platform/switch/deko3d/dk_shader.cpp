@@ -6,6 +6,9 @@
 #include "src/tint/lang/wgsl/reader/reader.h"
 #include "spirv_glsl.hpp"
 #include "uam_api.h"
+#if defined(__SWITCH2__)
+#include <uam2rt.h>
+#endif
 
 #include <pthread.h>
 #include <switch.h>
@@ -50,7 +53,12 @@ bool ReadPod(const uint8_t* data, size_t total, size_t& off, T& out) {
 
 std::string MakeCacheKey(uint64_t wgslHash, const std::string& entryPoint, DkStage stage) {
     char buf[96];
-    std::snprintf(buf, sizeof(buf), "dksh_v%u:%016llx:%d:", ShaderCompiler::kCacheRevision,
+#if defined(__SWITCH2__)
+    constexpr const char* prefix = "dksh_ampere";
+#else
+    constexpr const char* prefix = "dksh";
+#endif
+    std::snprintf(buf, sizeof(buf), "%s_v%u:%016llx:%d:", prefix, ShaderCompiler::kCacheRevision,
                   static_cast<unsigned long long>(wgslHash), int(stage));
     return std::string(buf) + entryPoint;
 }
@@ -147,7 +155,11 @@ bool ShaderCompiler::Initialize(Core* core, const ShaderCacheHooks& cacheHooks) 
             return false;
         }
     }
+#if defined(__SWITCH2__)
+    std::fprintf(stderr, "[drako3d] Tint + SPIRV-Cross + %s ready\n", uam2rtVersion());
+#else
     std::fprintf(stderr, "[deko3d] Tint + SPIRV-Cross + uam ready\n");
+#endif
 
     m_stopWorker = false;
     pthread_attr_t attr;
@@ -318,12 +330,16 @@ bool ShaderCompiler::CompileUncached(const std::string& wgsl, const std::string&
         const auto resources = compiler.get_shader_resources();
 
         outRefl = {};
+        uint32_t maxUboSlots = DK_NUM_UNIFORM_BUFS;
+#if defined(__SWITCH2__)
+        if (stage != DkStage_Compute) maxUboSlots = UAM2RT_MAX_GRAPHICS_UNIFORM_BINDING + 1;
+#endif
         uint32_t nextUboSlot = 0;
         for (const auto& ubo : resources.uniform_buffers) {
             const uint32_t group = compiler.get_decoration(ubo.id, spv::DecorationDescriptorSet);
             const uint32_t binding = compiler.get_decoration(ubo.id, spv::DecorationBinding);
-            if (nextUboSlot >= DK_NUM_UNIFORM_BUFS) {
-                outError = "Exceeded max UBO bindings (16)";
+            if (nextUboSlot >= maxUboSlots) {
+                outError = "Exceeded max UBO bindings (" + std::to_string(maxUboSlots) + ")";
                 return false;
             }
             const uint32_t dkSlot = nextUboSlot++;

@@ -591,10 +591,12 @@ bool Core::ConfigureSwapchain(uint32_t width, uint32_t height, DkImageFormat for
     if (width == 0 || height == 0) return false;
 
     if (m_swapchain && m_swapchainWidth == width && m_swapchainHeight == height && m_swapchainFormat == format) {
+#if !defined(__SWITCH2__)
         if (m_swapInterval != swapInterval) {
             m_swapInterval = swapInterval;
             dkSwapchainSetSwapInterval(m_swapchain, swapInterval);
         }
+#endif
         return true;
     }
 
@@ -628,7 +630,8 @@ bool Core::ConfigureSwapchain(uint32_t width, uint32_t height, DkImageFormat for
     }
 
     DkSwapchainMaker swMaker;
-    dkSwapchainMakerDefaults(&swMaker, m_device, nwindowGetDefault(), imagePtrs, kSwapchainImages);
+    auto* window = nwindowGetDefault();
+    dkSwapchainMakerDefaults(&swMaker, m_device, window, imagePtrs, kSwapchainImages);
     m_swapchain = dkSwapchainCreate(&swMaker);
     if (!m_swapchain) {
         DestroySwapchain();
@@ -638,10 +641,19 @@ bool Core::ConfigureSwapchain(uint32_t width, uint32_t height, DkImageFormat for
     m_swapchainWidth = width;
     m_swapchainHeight = height;
     m_swapchainFormat = format;
+#if defined(__SWITCH2__)
+    (void)swapInterval;
+    // Drako3D acquires through VI2. A swap-interval call cancels the
+    // window's VRR request, so keep the game clock in charge of pacing.
+    const Result result = nwindowSetFrameRates(window, 0, 0, true);
+    std::fprintf(stderr, "[drako3d] Swapchain configured %ux%u fmt=%d VRR result=0x%08x\n",
+                 width, height, int(format), result);
+#else
     m_swapInterval = swapInterval;
     dkSwapchainSetSwapInterval(m_swapchain, swapInterval);
     std::fprintf(stderr, "[deko3d] Swapchain configured %ux%u fmt=%d interval=%u\n", width, height, int(format),
                  swapInterval);
+#endif
     return true;
 }
 

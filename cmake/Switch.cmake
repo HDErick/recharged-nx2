@@ -28,21 +28,54 @@ set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 if(NINTENDO_SWITCH2)
     set(_nvk_default "${CMAKE_SOURCE_DIR}/build/nvk-switch2")
     set(_deko3d_default OFF)
+    set(_drako3d_default ON)
 else()
     set(_nvk_default "${CMAKE_SOURCE_DIR}/build/nvk-switch")
     set(_deko3d_default ON)
+    set(_drako3d_default OFF)
 endif()
 option(MSCHARGED_SWITCH_DEKO3D "Build with the native Deko3D backend" ${_deko3d_default})
-if(MSCHARGED_SWITCH_DEKO3D)
-    if(NINTENDO_SWITCH2)
-        message(FATAL_ERROR "Switch 2 requires the NVK Vulkan backend. Set MSCHARGED_SWITCH_DEKO3D=OFF.")
+option(MSCHARGED_SWITCH_DRAKO3D "Build with the native Drako3D backend" ${_drako3d_default})
+if(NINTENDO_SWITCH2 AND MSCHARGED_SWITCH_DEKO3D)
+    message(FATAL_ERROR "Deko3D targets Switch 1. Set MSCHARGED_SWITCH_DEKO3D=OFF for Switch 2.")
+elseif(NOT NINTENDO_SWITCH2 AND MSCHARGED_SWITCH_DRAKO3D)
+    message(FATAL_ERROR "The Drako3D build targets Switch 2. Use the switch2 preset.")
+endif()
+
+set(MSCHARGED_SWITCH_NATIVE_GRAPHICS OFF)
+if(MSCHARGED_SWITCH_DRAKO3D)
+    set(MSCHARGED_SWITCH_NATIVE_GRAPHICS ON)
+    set(MSCHARGED_SWITCH_DRAKO3D_INCLUDE_DIR "$ENV{DEVKITPRO}/portlibs/switch2/include" CACHE PATH
+        "Directory containing the Drako3D header")
+    set(MSCHARGED_SWITCH_DRAKO3D_LIBRARY "$ENV{DEVKITPRO}/portlibs/switch2/lib/libdrako3d.a" CACHE FILEPATH
+        "Drako3D archive built for Ampere")
+    set(MSCHARGED_SWITCH_UAM2_DIR "$ENV{DEVKITPRO}/portlibs/switch2" CACHE PATH
+        "Switch 2 SDK prefix containing the UAM2 runtime")
+    if(NOT EXISTS "${MSCHARGED_SWITCH_DRAKO3D_INCLUDE_DIR}/drako3d.h"
+            OR NOT EXISTS "${MSCHARGED_SWITCH_DRAKO3D_LIBRARY}")
+        message(FATAL_ERROR "Set MSCHARGED_SWITCH_DRAKO3D_INCLUDE_DIR and MSCHARGED_SWITCH_DRAKO3D_LIBRARY to the Ampere Drako3D build.")
     endif()
+    if(NOT EXISTS "${MSCHARGED_SWITCH_UAM2_DIR}/include/uam2rt.h"
+            OR NOT EXISTS "${MSCHARGED_SWITCH_UAM2_DIR}/lib/libuam2rt.a")
+        message(FATAL_ERROR "Set MSCHARGED_SWITCH_UAM2_DIR to a Switch 2 SDK prefix with libuam2rt.a and uam2rt.h.")
+    endif()
+    add_library(charged_switch_native_graphics STATIC IMPORTED GLOBAL)
+    set_target_properties(charged_switch_native_graphics PROPERTIES
+        IMPORTED_LOCATION "${MSCHARGED_SWITCH_DRAKO3D_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${MSCHARGED_SWITCH_DRAKO3D_INCLUDE_DIR}")
+    add_library(charged_switch_uam2 STATIC IMPORTED GLOBAL)
+    set_target_properties(charged_switch_uam2 PROPERTIES
+        IMPORTED_LOCATION "${MSCHARGED_SWITCH_UAM2_DIR}/lib/libuam2rt.a"
+        INTERFACE_INCLUDE_DIRECTORIES "${MSCHARGED_SWITCH_UAM2_DIR}/include"
+        INTERFACE_LINK_LIBRARIES "zstd::libzstd;z;stdc++;m")
+elseif(MSCHARGED_SWITCH_DEKO3D)
+    set(MSCHARGED_SWITCH_NATIVE_GRAPHICS ON)
     set(_dk_libnx "$ENV{DEVKITPRO}/libnx")
     if(NOT EXISTS "${_dk_libnx}/lib/libdeko3d.a")
         message(FATAL_ERROR "No libdeko3d.a in ${_dk_libnx}/lib")
     endif()
-    add_library(charged_switch_deko3d STATIC IMPORTED GLOBAL)
-    set_target_properties(charged_switch_deko3d PROPERTIES
+    add_library(charged_switch_native_graphics STATIC IMPORTED GLOBAL)
+    set_target_properties(charged_switch_native_graphics PROPERTIES
         IMPORTED_LOCATION "${_dk_libnx}/lib/libdeko3d.a"
         INTERFACE_INCLUDE_DIRECTORIES "${_dk_libnx}/include")
 else()
