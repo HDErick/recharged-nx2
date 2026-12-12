@@ -105,6 +105,16 @@ Copy `build/switch2/recharged.nro` and the `build/switch2/assets/` folder into
 and start Recharged from the Homebrew Menu in title mode under kaiHEN.
 The session log is at `/switch/recharged/logs/recharged.log`.
 
+A fresh Switch 2 config targets 120 FPS with Performance mode off. Drako3D
+requests the highest refresh rate supported by the display and uses VRR where
+available. To update an existing `recharged.ini`, set `frame_rate = 120` and
+`performance_mode = false` in its `[display]` section.
+
+Press **L + R + D-pad Down** in-game to toggle the performance overlay for the
+current session. For a persistent setting, set `fps_overlay = true` under
+`[display]`. Set `fps_overlay_corner` to `top-right`, `top-left`, `bottom-right`
+or `bottom-left` to choose its position.
+
 [drako3d]: https://github.com/ouncebrew/drako3d
 [bo2-nx]: https://github.com/HDErick/bo2-switch-port/tree/NX
 

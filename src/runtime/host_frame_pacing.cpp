@@ -5,6 +5,10 @@
 #include <SDL3/SDL_video.h>
 #include <aurora/video.h>
 
+#if defined(MSCHARGED_SWITCH_DRAKO3D)
+#include <switch.h>
+#endif
+
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -13,6 +17,21 @@ namespace mscharged::runtime {
 
 double WindowRefreshRate(SDL_Window* window)
 {
+#if defined(MSCHARGED_SWITCH_DRAKO3D)
+    // Drako3D presents every refresh. VI2 updates the interval when the
+    // display changes, including when 120 Hz becomes active after startup.
+    if (window)
+    {
+        u16 numerator = 0;
+        u16 denominator = 0;
+        if (R_SUCCEEDED(nwindowGetPresentInterval(nwindowGetDefault(), &numerator, &denominator))
+            && numerator != 0)
+        {
+            const double rate = double(denominator) / double(numerator);
+            if (KnownRefreshRate(rate)) return rate;
+        }
+    }
+#endif
     const SDL_DisplayID display = window ? SDL_GetDisplayForWindow(window) : 0;
     const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
     if (!mode) return 0.0;

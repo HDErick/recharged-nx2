@@ -355,6 +355,9 @@ add_library(charged_original_game_host OBJECT
     src/platform/os.cpp src/platform/host_metadata.cpp src/platform/string_format.cpp
     src/platform/report.cpp src/platform/thread.cpp src/platform/os_version.cpp)
 target_compile_features(charged_original_game_host PRIVATE cxx_std_20)
+if(MSCHARGED_SWITCH_DRAKO3D)
+    target_compile_definitions(charged_original_game_host PRIVATE MSCHARGED_SWITCH_DRAKO3D=1)
+endif()
 target_include_directories(charged_original_game_host BEFORE PRIVATE "${MSCHARGED_AURORA_PREPARED}/include")
 target_include_directories(charged_original_game_host PUBLIC src)
 target_include_directories(charged_original_game_host PRIVATE

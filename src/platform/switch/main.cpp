@@ -8,6 +8,11 @@
 
 #include <SDL3/SDL_filesystem.h>
 
+#if defined(__SWITCH2__) && defined(MSCHARGED_SWITCH_NATIVE_GRAPHICS)
+#include <switch.h>
+#include <cstdio>
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -33,11 +38,12 @@ void EnsureDefaultSwitchConfig()
     temporary += ".tmp";
     {
         std::ofstream output(temporary, std::ios::binary);
-        output << "[display]\n"
-               << "vsync = true\n"
-               << "frame_rate = 60\n"
-               << "performance_mode = true\n"
-               << "antialiasing = off\n";
+        const mscharged::Settings defaults;
+        output << std::boolalpha << "[display]\n"
+               << "vsync = " << defaults.vsync << '\n'
+               << "frame_rate = " << defaults.frame_rate << '\n'
+               << "performance_mode = " << defaults.performance_mode << '\n'
+               << "antialiasing = " << defaults.antialiasing << '\n';
         output.close();
         if (!output)
         {
@@ -86,6 +92,12 @@ int main(int argc, char** argv)
     // logs/recharged.log beside the .nro, as the desktop launcher writes it:
     // it also names an exception nobody caught before the crash report.
     mscharged::platform::StartSessionLog(mscharged::build::version, argc, argv);
+#if defined(__SWITCH2__) && defined(MSCHARGED_SWITCH_NATIVE_GRAPHICS)
+    // Ask for the highest available refresh rate before opening the swapchain.
+    const Result result = nwindowSetFrameRates(nwindowGetDefault(), 0, 0, true);
+    if (R_FAILED(result))
+        std::fprintf(stderr, "[drako3d] Cannot request high refresh rate (0x%08x)\n", result);
+#endif
     try { EnsureDefaultSwitchConfig(); } catch (...) {}
     std::vector<char*> arguments(argv, argv + argc);
     const bool given = std::any_of(arguments.begin() + 1, arguments.end(), [](const char* argument) {

@@ -54,7 +54,9 @@ struct Settings
     // the display keeps its own resolution.
     std::string fullscreen_resolution = "desktop";
     bool vsync = true;
-#if defined(__SWITCH__)
+#if defined(__SWITCH2__)
+    std::string frame_rate = "120";
+#elif defined(__SWITCH__)
     std::string frame_rate = "60";
 #else
     // display.frame_rate: original, display, unlimited or 30-1000 frames per
@@ -95,7 +97,7 @@ struct Settings
     // the game module skips purely decorative work (crowd, world NPCs, ambient
     // effects, bloom, heat distortion, depth of field, stadium shadow volumes);
     // the 3D render size stays as chosen.
-#if defined(__SWITCH__)
+#if defined(__SWITCH__) && !defined(__SWITCH2__)
     bool performance_mode = true;
 #else
     bool performance_mode = false;
