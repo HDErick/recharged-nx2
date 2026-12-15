@@ -53,12 +53,16 @@ struct Settings
     // display to while the game runs ("1280x720"), or desktop (the default):
     // the display keeps its own resolution.
     std::string fullscreen_resolution = "desktop";
-    bool vsync = true;
 #if defined(__SWITCH2__)
+    // Drako3D presents at the active refresh rate through VI2. Use the
+    // game's 120 FPS clock even while the display reports 60 Hz.
+    bool vsync = false;
     std::string frame_rate = "120";
 #elif defined(__SWITCH__)
+    bool vsync = true;
     std::string frame_rate = "60";
 #else
+    bool vsync = true;
     // display.frame_rate: original, display, unlimited or 30-1000 frames per
     // second (bootstrap/frame_rate.h). Above the original the host paces and
     // presents every frame; the game keeps its own speed.
